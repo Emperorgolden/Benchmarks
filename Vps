@@ -1,0 +1,77 @@
+#!/bin/bash
+
+# Simple VPS Benchmark Script
+# Run with: bash vps-bench.sh
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+clear
+echo -e "${CYAN}=============================================="
+echo -e "         VPS BENCHMARK TOOL (Simple)         "
+echo -e "==============================================${NC}"
+
+echo ""
+echo -e "${BLUE}System Information:${NC}"
+echo "-----------------------------"
+echo "Hostname: $(hostname)"
+echo "OS: $(grep '^PRETTY_NAME=' /etc/os-release | cut -d= -f2 | tr -d '\"')"
+echo "Kernel: $(uname -r)"
+echo "Arch: $(uname -m)"
+echo "Uptime: $(uptime -p)"
+echo "Virtualization: $(systemd-detect-virt || echo 'Unknown')"
+
+echo ""
+echo -e "${BLUE}CPU:${NC}"
+echo "-----------------------------"
+echo "Model: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //')"
+echo "Cores: $(nproc)"
+echo "Frequency: $(awk -F: ' /cpu MHz/ {print $2; exit}' /proc/cpuinfo) MHz"
+
+echo ""
+echo -e "${BLUE}Memory:${NC}"
+echo "-----------------------------"
+free -h | awk 'NR==2{printf "Total: %s | Used: %s | Free: %s\n", $2, $3, $4}'
+
+echo ""
+echo -e "${BLUE}Disk:${NC}"
+echo "-----------------------------"
+df -h / | awk 'NR==2{printf "Total: %s | Used: %s | Available: %s\n", $2, $3, $4}'
+
+echo ""
+echo -e "${BLUE}CPU Performance Test (sysbench):${NC}"
+echo "-----------------------------"
+
+if ! command -v sysbench &>/dev/null; then
+  echo "Installing sysbench..."
+  apt update -y >/dev/null 2>&1
+  apt install sysbench -y >/dev/null 2>&1
+fi
+
+SYSBENCH_RESULT=$(sysbench cpu --threads=$(nproc) --time=10 run | grep "events per second" | awk '{print $4}')
+echo "CPU Score (events/sec): $SYSBENCH_RESULT"
+
+echo ""
+echo -e "${BLUE}Disk I/O Test (dd):${NC}"
+echo "-----------------------------"
+IO_RESULT=$(dd if=/dev/zero of=/tmp/test bs=1G count=1 oflag=direct 2>&1 | grep copied | awk '{print $8 " " $9}')
+echo "Write Speed: $IO_RESULT"
+rm -f /tmp/test
+
+echo ""
+echo -e "${BLUE}Network Speed Test:${NC}"
+echo "-----------------------------"
+
+if ! command -v speedtest-cli &>/dev/null; then
+  echo "Installing speedtest-cli..."
+  apt install speedtest-cli -y >/dev/null 2>&1
+fi
+
+speedtest-cli --simple
+
+echo ""
+echo -e "${CYAN}================= BENCH COMPLETE =================${NC}"
